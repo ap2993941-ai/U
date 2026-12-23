@@ -1,6 +1,9 @@
 package com.disciplinedminds.pref
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.telecom.TelecomManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -8,6 +11,8 @@ import com.google.gson.reflect.TypeToken
  * Wrapper over SharedPreferences used by services and view models.
  */
 class PreferenceDataHelper private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
 
     private val sharedPreferenceHelper = SharedPreferenceHelper.getInstance(context)
 
@@ -127,6 +132,36 @@ class PreferenceDataHelper private constructor(context: Context) {
         val duration = getTimerDuration() * 60 * 1000L
         val elapsed = System.currentTimeMillis() - startTime
         return if (elapsed >= duration) 0L else duration - elapsed
+    }
+
+    // Strict mode: the switch (preference) and the lock on the running session
+    fun isStrictModeEnabled(): Boolean = sharedPreferenceHelper.getBoolean("strict_mode")
+
+    fun setStrictModeEnabled(enabled: Boolean) = sharedPreferenceHelper.setBoolean("strict_mode", enabled)
+
+    fun setStrictSession(locked: Boolean) = sharedPreferenceHelper.setBoolean("strict_session", locked)
+
+    fun isStrictLocked(): Boolean =
+        sharedPreferenceHelper.getBoolean("strict_session") && getRemainingTimerTime() > 0
+
+    fun isPhonePackage(pkg: String): Boolean {
+        val telecom = appContext.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        return pkg == telecom.defaultDialerPackage || pkg in setOf(
+            "com.android.phone", "com.android.server.telecom",
+            "com.android.incallui", "com.samsung.android.incallui"
+        )
+    }
+
+    fun isBlocked(pkg: String): Boolean {
+        if (isStrictLocked()) {
+            if (isPhonePackage(pkg)) return false
+            // Block the ways to turn the blocker off or uninstall it
+            val settings = Intent(Settings.ACTION_SETTINGS).resolveActivity(appContext.packageManager)?.packageName
+            if (pkg == settings || pkg == "com.android.settings" || pkg == "com.android.vending" ||
+                pkg.endsWith(".packageinstaller")
+            ) return true
+        }
+        return getAppList()?.get(pkg) == true
     }
 
     fun setDarkThemeEnabled(enabled: Boolean) {

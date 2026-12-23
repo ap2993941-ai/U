@@ -16,10 +16,8 @@ class BootReceiver : BroadcastReceiver() {
             if (helper.isTimerActive()) {
                 val remainingTime = helper.getRemainingTimerTime()
                 if (remainingTime > 0) {
-                    val timerIntent = Intent(context, TimerService::class.java).apply {
-                        action = TimerService.ACTION_START_TIMER
-                        putExtra(TimerService.EXTRA_TIMER_DURATION, (remainingTime / 60000).toInt() + 1)
-                    }
+                    // No action = resume the saved session, lock included
+                    val timerIntent = Intent(context, TimerService::class.java)
                     context.startForegroundService(timerIntent)
                     context.startForegroundService(Intent(context, AppBlockService::class.java))
                 } else {

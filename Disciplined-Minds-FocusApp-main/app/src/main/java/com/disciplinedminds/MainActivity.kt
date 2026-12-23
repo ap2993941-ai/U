@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                                         appLockViewModel.loadApplications()
                                         navController.navigate(Screen.AppLock.route)
                                     },
+                                    onStrictModeChange = { homeViewModel.setStrictMode(it) },
                                     onManualRefresh = { homeViewModel.refreshState() }
                                 )
                             }

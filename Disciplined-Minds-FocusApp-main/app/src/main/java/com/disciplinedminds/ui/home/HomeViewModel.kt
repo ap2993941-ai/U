@@ -57,7 +57,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             isTimerActive = true,
             remainingTimeMillis = optimisticRemaining,
             totalDurationMinutes = durationMinutes,
-            isBlocking = true
+            isBlocking = true,
+            isStrictLocked = preferenceDataHelper.isStrictModeEnabled()
         )
         startTicker()
         ensureAppBlockServiceRunning()
@@ -82,6 +83,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(TimerService.EXTRA_EXTEND_MINUTES, 15)
         }
         context.startService(intent)
+        refreshState()
+    }
+
+    fun setStrictMode(enabled: Boolean) {
+        preferenceDataHelper.setStrictModeEnabled(enabled)
         refreshState()
     }
 
@@ -127,6 +133,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             totalDurationMinutes = totalDuration,
             isBlocking = isBlocking,
             isStudyMode = isStudyMode,
+            isStrictMode = preferenceDataHelper.isStrictModeEnabled(),
+            isStrictLocked = preferenceDataHelper.isStrictLocked(),
             lockedApps = lockedCount,
             unlockedApps = unlockedCount
         )
@@ -187,6 +195,8 @@ data class HomeUiState(
     val totalDurationMinutes: Int = 0,
     val isBlocking: Boolean = false,
     val isStudyMode: Boolean = false,
+    val isStrictMode: Boolean = false,
+    val isStrictLocked: Boolean = false,
     val lockedApps: Int = 0,
     val unlockedApps: Int = 0
 ) {

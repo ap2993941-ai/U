@@ -96,10 +96,13 @@ class AppBlockService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        if (ACTION_STOP == action) {
+        val locked = PreferenceDataHelper.getInstance(applicationContext).isStrictLocked()
+        if (ACTION_STOP == action && !locked) {
             stopMyService()
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        updateNotification()
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -166,13 +169,17 @@ class AppBlockService : Service() {
         }
         val contentPendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
 
+        builder!!.clearActions()
+        if (!preferenceHelper.isStrictLocked()) {
+            builder!!.addAction(R.drawable.ic_close, getString(R.string.stop), createStopPendingIntent())
+        }
+
         val notification = builder!!
             .setContentTitle(notificationTitle)
             .setContentText(notificationText)
             .setSmallIcon(R.drawable.app_logo2)
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
-            .addAction(R.drawable.ic_close, getString(R.string.stop), createStopPendingIntent())
             .build().apply { flags = flags or Notification.FLAG_NO_CLEAR }
 
         notificationManager.notify(notificationServiceId, notification)
@@ -186,7 +193,7 @@ class AppBlockService : Service() {
                 val helper = PreferenceDataHelper.getInstance(applicationContext)
                 val isTimerBlockingActive = helper.isTimerBlockingEnabled() && helper.isTimerActive() && helper.getRemainingTimerTime() > 0
                 val shouldBlockApps = helper.isStudyMode() || isTimerBlockingActive
-                val isAppBlocked = appList?.get(currentPackage) == true
+                val isAppBlocked = helper.isBlocked(currentPackage)
 
                 Log.d(
                     TAG,
@@ -232,7 +239,7 @@ class AppBlockService : Service() {
                         val shouldBlockApps =
                             preferenceHelper.isStudyMode() || isTimerBlockingActive
 
-                        if (appList != null && packageName.isNotEmpty() && appList!![packageName] == true && shouldBlockApps && previousPackage != packageName) {
+                        if (packageName.isNotEmpty() && preferenceHelper.isBlocked(packageName) && shouldBlockApps && previousPackage != packageName) {
                             if (validateBlockingConditions(preferenceHelper, packageName)) {
                                 handler.post { ensureOverlayVisible() }
                             }
@@ -245,7 +252,11 @@ class AppBlockService : Service() {
                         // Only remove overlay if blocking conditions are no longer met (study mode off AND timer not active)
                         // Do NOT remove overlay just because user is on home screen or another app
                         appList = preferenceHelper.getAppList()
-                        if (overlayView != null && !shouldBlockApps) {
+                        val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                        val onCall = audio.mode == android.media.AudioManager.MODE_RINGTONE ||
+                            audio.mode == android.media.AudioManager.MODE_IN_CALL ||
+                            (packageName.isNotEmpty() && preferenceHelper.isPhonePackage(packageName))
+                        if (overlayView != null && (!shouldBlockApps || onCall)) {
                             handler.post { removeOverlayIfPresent() }
                         }
                     } catch (e: Exception) {
@@ -260,8 +271,7 @@ class AppBlockService : Service() {
         return try {
             val isTimerBlockingActive = helper.isTimerBlockingEnabled() && helper.isTimerActive() && helper.getRemainingTimerTime() > 0
             val shouldBlockApps = helper.isStudyMode() || isTimerBlockingActive
-            val currentList = helper.getAppList()
-            val isAppBlocked = currentList?.get(packageName) == true
+            val isAppBlocked = helper.isBlocked(packageName)
             shouldBlockApps && isAppBlocked
         } catch (e: Exception) {
             Log.e(TAG, "Error validating blocking conditions", e)
@@ -284,7 +294,7 @@ class AppBlockService : Service() {
             helper.isTimerBlockingEnabled() && helper.isTimerActive() && helper.getRemainingTimerTime() > 0
         val shouldBlockApps = helper.isStudyMode() || isTimerBlockingActive
         val isPackageBlocked =
-            currentPackage.isNotEmpty() && (helper.getAppList()?.get(currentPackage) == true)
+            currentPackage.isNotEmpty() && helper.isBlocked(currentPackage)
         if (!shouldBlockApps || !isPackageBlocked) {
             removeOverlayIfPresent()
             return

@@ -69,6 +69,7 @@ fun HomeScreen(
     onExtendTimer: () -> Unit,
     onToggleStudyMode: (Boolean) -> Unit, // kept for future use
     onManageApps: () -> Unit,
+    onStrictModeChange: (Boolean) -> Unit,
     onManualRefresh: () -> Unit // kept for future use
 ) {
     var showConfirmDialog by remember { mutableStateOf(false) }
@@ -158,7 +159,8 @@ fun HomeScreen(
                 onDurationSelected = onDurationSelected,
                 onStartTimer = { showConfirmDialog = true },
                 onStopTimer = onStopTimer,
-                onExtendTimer = onExtendTimer
+                onExtendTimer = onExtendTimer,
+                onStrictModeChange = onStrictModeChange
             )
             Spacer(modifier = Modifier.height(28.dp))
             ManageAppsAction(onManageApps)
@@ -170,6 +172,7 @@ fun HomeScreen(
     if (showConfirmDialog) {
         StartTimerConfirmDialog(
             duration = selectedDuration,
+            strict = uiState.isStrictMode,
             onConfirm = {
                 showConfirmDialog = false
                 onStartTimer()
@@ -186,7 +189,8 @@ private fun CircularTimerCard(
     onDurationSelected: (Int) -> Unit,
     onStartTimer: () -> Unit,
     onStopTimer: () -> Unit,
-    onExtendTimer: () -> Unit
+    onExtendTimer: () -> Unit,
+    onStrictModeChange: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -244,6 +248,23 @@ private fun CircularTimerCard(
                     }
                 }
                 
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Strict Mode", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "No stop until time ends. Only phone calls stay open.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = uiState.isStrictMode, onCheckedChange = onStrictModeChange)
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 // Start Button
@@ -299,8 +320,8 @@ private fun CircularTimerCard(
                         )
                     }
                     
-                    // Stop Button
-                    Button(
+                    // Stop Button (not shown while strict mode is locked)
+                    if (!uiState.isStrictLocked) Button(
                         onClick = onStopTimer,
                         modifier = Modifier
                             .weight(2f)
@@ -456,6 +477,7 @@ private fun calculateProgress(uiState: HomeUiState): Float {
 @Composable
 private fun StartTimerConfirmDialog(
     duration: Int,
+    strict: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -477,7 +499,8 @@ private fun StartTimerConfirmDialog(
         },
         text = {
             Text(
-                text = "This will start a $durationText focus session and block all locked apps. You won't be able to access them until the timer ends.\n\nAre you ready to focus?"
+                text = "This will start a $durationText focus session and block all locked apps. You won't be able to access them until the timer ends.\n\nAre you ready to focus?" +
+                    if (strict) "\n\nStrict Mode: you cannot stop this session. Settings and Play Store are blocked too. Only phone calls stay open." else ""
             )
         },
         confirmButton = {

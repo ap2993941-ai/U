@@ -67,6 +67,8 @@ class AppLockViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleLock(item: AppLockItem) {
         viewModelScope.launch(Dispatchers.IO) {
+            // No unlocking during a strict session
+            if (item.isLocked && preferenceHelper.isStrictLocked()) return@launch
             val map = preferenceHelper.getAppList() ?: hashMapOf()
             map[item.packageName] = !item.isLocked
             preferenceHelper.setAppList(map)

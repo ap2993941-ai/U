@@ -69,11 +69,20 @@ class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startTimer(durationMinutes: Int) {
+        // A new session must not replace a locked one
+        if (preferenceDataHelper.isStrictLocked()) {
+            startForegroundNotification()
+            startTimerCountdown()
+            return
+        }
         val startTime = System.currentTimeMillis()
         preferenceDataHelper.setTimerDuration(durationMinutes)
         preferenceDataHelper.setTimerStartTime(startTime)
         preferenceDataHelper.setTimerActive(true)
         preferenceDataHelper.setTimerBlockingEnabled(true)
+        preferenceDataHelper.setStrictSession(preferenceDataHelper.isStrictModeEnabled())
+        // Scheduled sessions need the blocker too
+        startForegroundService(Intent(this, com.disciplinedminds.applist.service.AppBlockService::class.java))
 
         broadcastUpdate("timer_started")
         startForegroundNotification()
@@ -81,6 +90,7 @@ class TimerService : Service() {
     }
 
     private fun stopTimer() {
+        if (preferenceDataHelper.isStrictLocked()) return
         android.util.Log.d("TimerService", "stopTimer called - disabling blocking")
         timer?.cancel()
         timer = null
@@ -183,13 +193,15 @@ class TimerService : Service() {
         val extendPendingIntent = PendingIntent.getService(this, 1, extendIntent, PendingIntent.FLAG_IMMUTABLE)
 
         builder = NotificationCompat.Builder(this, channelId)
+        if (!preferenceDataHelper.isStrictLocked()) {
+            builder!!.addAction(R.drawable.ic_close, getString(R.string.stop), stopPendingIntent)
+        }
         return builder!!
             .setContentTitle(getString(R.string.focus_timer_running))
             .setContentText(getString(R.string.time_remaining_format, timeText))
             .setSmallIcon(R.drawable.app_logo2)
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
-            .addAction(R.drawable.ic_close, getString(R.string.stop), stopPendingIntent)
             .addAction(android.R.drawable.ic_input_add, getString(R.string.extend_fifteen), extendPendingIntent)
             .build()
     }
